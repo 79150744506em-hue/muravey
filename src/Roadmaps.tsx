@@ -1458,6 +1458,7 @@ function RoadmapPage({map, ...p}: RoadmapsProps & {map: Roadmap}) {
                     value={map.description ?? ''}
                     onChange={(v) => auto.schedule({description: v})}
                     onSubmit={auto.flush}
+                    onBlur={auto.flush}
                     placeholder="Цель карты, контекст, что считаем успехом"
                     readOnly={readOnly}
                 />

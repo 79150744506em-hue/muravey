@@ -873,6 +873,7 @@ function PersonDetails({
                     value={person.description ?? ''}
                     onChange={(v) => auto.schedule({description: v})}
                     onSubmit={auto.flush}
+                    onBlur={auto.flush}
                     placeholder="Что важно этому человеку, чего он ждёт от продукта, о чём договорились"
                     readOnly={disabled}
                 />

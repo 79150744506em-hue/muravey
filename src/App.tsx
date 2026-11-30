@@ -2036,6 +2036,7 @@ function TaskDetails({
                     value={task.description}
                     onChange={(v) => schedule({description: v})}
                     onSubmit={flushAndClose}
+                    onBlur={flush}
                     placeholder="Подробности, ссылки, критерии готовности"
                 />
             </section>

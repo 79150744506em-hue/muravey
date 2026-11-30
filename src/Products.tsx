@@ -537,6 +537,7 @@ function ProductPage({product, ...p}: ProductsProps & {product: Product}) {
                     value={product.description ?? ''}
                     onChange={(description) => auto.schedule({description})}
                     onSubmit={auto.flush}
+                    onBlur={auto.flush}
                     placeholder="Коротко о продукте, его целях и аудитории"
                     readOnly={readOnly}
                 />
@@ -913,6 +914,7 @@ function ProductTaskDetails({
                     value={task.description}
                     onChange={(description) => auto.schedule({description})}
                     onSubmit={close}
+                    onBlur={auto.flush}
                     placeholder="Цель фичи, сценарий использования, критерии готовности"
                     readOnly={disabled}
                 />

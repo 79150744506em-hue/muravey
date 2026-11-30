@@ -10,10 +10,38 @@ import MarkdownIt from 'markdown-it';
 import ins from 'markdown-it-ins';
 
 const readonlyMarkdown = new MarkdownIt({html: false, linkify: true, breaks: true}).use(ins);
+readonlyMarkdown.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
+    tokens[idx].attrSet('target', '_blank');
+    tokens[idx].attrSet('rel', 'noopener noreferrer');
+    return self.renderToken(tokens, idx, options);
+};
 
 // только то, что нужно в описании задачи
 const MARKS = [Action.bold, Action.italic, Action.strike, Action.underline];
 const ITEMS = [...MARKS, Action.link, Action.codeInline, Action.orderedList, Action.bulletList];
+
+document.addEventListener(
+    'pointerdown',
+    (event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest('.g-md-link-tooltip-view')) event.stopPropagation();
+    },
+    true,
+);
+document.addEventListener(
+    'click',
+    (event) => {
+        const target = event.target;
+        const link = target instanceof Element
+            ? target.closest<HTMLAnchorElement>('.g-md-link-tooltip-view a[href]')
+            : null;
+        if (!link || event.button !== 0) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        window.open(link.href, '_blank', 'noopener,noreferrer');
+    },
+    true,
+);
 
 const toolbar: ToolbarsPreset = {
     items: Object.fromEntries(ITEMS.map((id) => [id, yfm.items[id]])),
@@ -31,12 +59,14 @@ export function DescriptionEditor({
     value,
     onChange,
     onSubmit,
+    onBlur,
     placeholder,
     readOnly = false,
 }: {
     value: string;
     onChange: (markdown: string) => void;
     onSubmit?: () => void;
+    onBlur?: () => void;
     placeholder?: string;
     readOnly?: boolean;
 }) {
@@ -51,6 +81,8 @@ export function DescriptionEditor({
     onChangeRef.current = onChange;
     const onSubmitRef = React.useRef(onSubmit);
     onSubmitRef.current = onSubmit;
+    const onBlurRef = React.useRef(onBlur);
+    onBlurRef.current = onBlur;
     const valueRef = React.useRef(value);
     valueRef.current = value;
     const dirty = React.useRef(false);
@@ -92,7 +124,7 @@ export function DescriptionEditor({
             className={`mv-desc${readOnly ? ' mv-desc_readonly' : ''}`}
             onBlurCapture={() => {
                 if (readOnly) return;
-                onSubmitRef.current?.();
+                onBlurRef.current?.();
                 window.setTimeout(() => {
                     dirty.current = false;
                     if (valueRef.current !== editor.getValue()) editor.replace(valueRef.current);
