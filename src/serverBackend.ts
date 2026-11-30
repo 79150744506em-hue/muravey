@@ -19,6 +19,8 @@ type State = {tasks: Task[]; tags: Tag[]; roadmaps: Roadmap[]; stakeholders: Sta
 type WireDocument = EntityDocument & {state: string};
 type Payload = Partial<State> & {
     token?: string;
+    state?: Partial<State>;
+    stateRevision?: number;
     documents?: WireDocument[];
     notifications?: AppNotification[];
     indexRevision?: number;
@@ -78,6 +80,7 @@ export function createCollaborativeServerBackend(
     const documents = new Map<string, RuntimeDocument>();
     let collaboration: CollaborationState = {...emptyCollaboration, user: tokenIdentity(token)};
     let indexRevision = -1;
+    let stateRevision = 0;
     const subs = new Set<Subscriber>();
     let alive = true;
     let polling = false;
@@ -231,8 +234,11 @@ export function createCollaborativeServerBackend(
             }
             const {token: _token, ...data} = payload;
             applyPayload(data, true);
-            state = full(data);
-            ensureDocuments();
+            if (!pending) {
+                state = full(data);
+                if (typeof data.stateRevision === 'number') stateRevision = data.stateRevision;
+                ensureDocuments();
+            }
             emit();
             reportConnection(false);
         } catch (error) {
@@ -256,6 +262,7 @@ export function createCollaborativeServerBackend(
                     const {token: _token, documents: _documents, ...next} = payload;
                     applyPayload(payload, true);
                     state = full(next);
+                    if (typeof payload.stateRevision === 'number') stateRevision = payload.stateRevision;
                     ensureDocuments();
                     emit();
                 }
@@ -351,6 +358,10 @@ export function createCollaborativeServerBackend(
         if (polling || !alive) return;
         polling = true;
         while (alive) {
+            if (pending) {
+                await wait(100);
+                continue;
+            }
             try {
                 const requested = [...documents.values()]
                     .filter((runtime) => runtime.synced && !runtime.dirty)
@@ -361,10 +372,19 @@ export function createCollaborativeServerBackend(
                         revision: runtime.meta.revision,
                         stateVector: bytesToBase64(Y.encodeStateVector(runtime.doc)),
                     }));
-                const response = (await deps.api({action: 'sync', documents: requested, indexRevision}, token)) as Payload & {
+                const response = (await deps.api(
+                    {action: 'sync', documents: requested, indexRevision, stateRevision},
+                    token,
+                )) as Payload & {
                     removed?: string[];
                 };
                 applyPayload(response);
+                const nextStateRevision = Number(response.stateRevision) || 0;
+                if (response.state && !pending && nextStateRevision > stateRevision) {
+                    state = full(response.state);
+                    stateRevision = nextStateRevision;
+                    ensureDocuments();
+                }
                 for (const key of response.removed ?? []) {
                     const runtime = documents.get(key);
                     if (runtime && !runtime.dirty) documents.delete(key);

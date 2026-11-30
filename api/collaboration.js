@@ -5,7 +5,7 @@ const webpush = require('web-push');
 const KINDS = new Set(['product', 'roadmap', 'stakeholderMap']);
 const STATE_KEYS = {product: 'products', roadmap: 'roadmaps', stakeholderMap: 'stakeholders'};
 const ARRAY_KEYS = {product: 'tasks', roadmap: 'milestones', stakeholderMap: 'stakeholders'};
-const POLL_MS = 850;
+const POLL_MS = 200;
 const WAIT_MS = 6500;
 const MAX_UPDATE_BYTES = 3 * 1024 * 1024;
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
@@ -191,6 +191,7 @@ async function mirrorEntity(ref, data, iam, deps) {
         const list = Array.isArray(state[stateKey]) ? state[stateKey] : [];
         const next = [...list];
         const index = next.findIndex((item) => item.id === ref.id);
+        const membershipChanged = data === null || index < 0;
         if (data === null) {
             if (index < 0) return;
             next.splice(index, 1);
@@ -200,6 +201,7 @@ async function mirrorEntity(ref, data, iam, deps) {
             next[index] = data;
         }
         state[stateKey] = next;
+        if (membershipChanged) state._revision = (Number(state._revision) || 0) + 1;
         try {
             await deps.writeJson(iam, deps.stateKey(ref.ownerId), state, saved.etag, saved.data === null);
             return;
@@ -507,9 +509,15 @@ async function sync(req, identity, iam, deps) {
             stateVector: item.stateVector ? decodeUpdate(item.stateVector, deps.fail) : undefined,
         });
     }
+    const requestedStateRevision = Number(req.stateRevision) || 0;
     const started = Date.now();
     do {
-        const index = (await readIndex(identity.id, iam, deps)).data;
+        const [index, storedState] = await Promise.all([
+            readIndex(identity.id, iam, deps).then((saved) => saved.data),
+            deps.readJson(iam, deps.stateKey(identity.id)),
+        ]);
+        const currentStateRevision = Number(storedState?._revision) || 0;
+        const stateChanged = currentStateRevision !== requestedStateRevision;
         const visible = await readVisibleDocuments(identity.id, iam, deps, index);
         const visibleKeys = new Set(visible.map((doc) => documentKey(doc.kind, doc.ownerId, doc.id)));
         const removed = [...requested.keys()].filter((key) => !visibleKeys.has(key));
@@ -523,8 +531,13 @@ async function sync(req, identity, iam, deps) {
             documents.push(publicDocument(doc, identity.id, diff));
         }
         const indexChanged = Number(req.indexRevision) !== Number(index.revision || 0);
-        if (documents.length || removed.length || indexChanged || Date.now() - started >= WAIT_MS) {
-            return {documents, removed, ...collaborationMeta(identity, index)};
+        if (stateChanged || documents.length || removed.length || indexChanged || Date.now() - started >= WAIT_MS) {
+            return {
+                documents,
+                removed,
+                ...(stateChanged ? {state: deps.publicState(storedState || {}), stateRevision: currentStateRevision} : {}),
+                ...collaborationMeta(identity, index),
+            };
         }
         await sleep(POLL_MS);
     } while (Date.now() - started < WAIT_MS + POLL_MS);

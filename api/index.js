@@ -104,9 +104,11 @@ const backupKey = (uid, slot) => `users/${uid}/backups/${slot}.json`;
 const shareKey = (id) => `shares/${id}.json`;
 
 const publicState = (state) => {
-    const {_backupCursor, ...data} = state;
+    const {_backupCursor, _revision, ...data} = state;
     return {tasks: [], tags: [], roadmaps: [], stakeholders: [], products: [], ...data};
 };
+
+const stateRevision = (state) => Number(state?._revision) || 0;
 
 async function listBackups(uid, iam) {
     const saved = await Promise.all(
@@ -244,7 +246,7 @@ async function handle(req, headers, iam) {
     const identity = readToken(auth.replace(/^Bearer\s+/i, ''));
     if (!identity) throw fail(401, 'unauthorized');
     const uid = identity.id;
-    const deps = {readJson, writeJson, deleteKey, fail, stateKey, accountKey, normEmail, shareKey};
+    const deps = {readJson, writeJson, deleteKey, fail, stateKey, accountKey, normEmail, shareKey, publicState};
     const collaborative = await collaboration.handle(req, identity, iam, deps);
     if (collaborative) return collaborative;
 
@@ -260,7 +262,9 @@ async function updateState(req, uid, iam, email = '') {
         const saved = await readJson(iam, stateKey(uid), true);
         let state = {tasks: [], tags: [], roadmaps: [], stakeholders: [], products: [], ...(saved.data || {})};
         const before = {...state};
-        if (req.action === 'state') return {...publicState(state), token: issueToken(uid, email)};
+        if (req.action === 'state') {
+            return {...publicState(state), stateRevision: stateRevision(state), token: issueToken(uid, email)};
+        }
         const findMap = (id) => {
             const map = state.roadmaps.find((r) => r.id === id);
             if (!map) throw fail(404, 'not_found');
@@ -371,6 +375,7 @@ async function updateState(req, uid, iam, email = '') {
                 });
                 state._backupCursor = slot;
             }
+            state._revision = stateRevision(saved.data) + 1;
             await writeJson(iam, stateKey(uid), state, saved.etag, saved.data === null);
         } catch (e) {
             if (createdShare) await deleteKey(iam, shareKey(createdShare)).catch(() => {});
@@ -378,7 +383,7 @@ async function updateState(req, uid, iam, email = '') {
             throw e;
         }
         if (removedShare) await deleteKey(iam, shareKey(removedShare));
-        return publicState(state);
+        return {...publicState(state), stateRevision: stateRevision(state)};
     }
     throw fail(409, 'state_conflict');
 }

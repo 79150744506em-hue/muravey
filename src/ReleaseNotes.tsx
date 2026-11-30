@@ -1,6 +1,6 @@
 import React from 'react';
 import {Dialog, Icon} from '@gravity-ui/uikit';
-import {CircleCheck, Plus} from '@gravity-ui/icons';
+import {Plus} from '@gravity-ui/icons';
 import logo from './assets/logo.png';
 
 const SEEN_KEY = 'muravey:release-notes-seen';
@@ -45,10 +45,9 @@ export function ReleaseNotes({ready}: {ready: boolean}) {
                         <span className="mv-release__version">Версия {__APP_VERSION__}</span>
                     </div>
                     <span className="mv-release__eyebrow">ЧТО НОВОГО</span>
-                    <h2 className="mv-release__title">Работайте над документами вместе</h2>
+                    <h2 className="mv-release__title">Задачи всегда синхронизированы</h2>
                     <p className="mv-release__lead">
-                        Открывайте продукты, дорожные карты и карты стейкхолдеров другим пользователям — на просмотр или
-                        редактирование.
+                        Открывайте Муравей на телефоне и компьютере: изменения на одном устройстве сразу появятся на другом.
                     </p>
 
                     <section className="mv-release__section">
@@ -60,24 +59,10 @@ export function ReleaseNotes({ready}: {ready: boolean}) {
                         </h3>
                         <ul>
                             <li>
-                                Кнопка «Доступ» позволяет приглашать пользователей по почте, менять их права и отзывать доступ.
+                                Создание, редактирование, выполнение и удаление задач автоматически синхронизируются между
+                                устройствами.
                             </li>
-                            <li>
-                                Изменения синхронизируются в реальном времени, а приглашения появляются в центре уведомлений.
-                                Там же можно включить браузерные пуши, если они доступны.
-                            </li>
-                        </ul>
-                    </section>
-
-                    <section className="mv-release__section">
-                        <h3>
-                            <span className="mv-release__section-icon mv-release__section-icon_fixed">
-                                <Icon data={CircleCheck} size={15} />
-                            </span>
-                            Исправлено
-                        </h3>
-                        <ul>
-                            <li>Поправлены формулировки приглашений в центре уведомлений.</li>
+                            <li>Теги тоже обновляются без перезагрузки страницы.</li>
                         </ul>
                     </section>
 
