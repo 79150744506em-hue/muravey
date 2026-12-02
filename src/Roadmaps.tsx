@@ -116,6 +116,7 @@ const barColor = (m: Pick<Milestone, 'color'>): React.CSSProperties =>
         : {};
 
 type GanttMap = Pick<Roadmap, 'scale' | 'from' | 'to' | 'milestones' | 'epics' | 'deadlines'>;
+type DependencyArrow = {from: string; to: string; d: string};
 
 const EPIC_SORT_PREFIX = 'epic-sort:';
 const epicSortId = (id: string) => `${EPIC_SORT_PREFIX}${id}`;
@@ -337,12 +338,15 @@ export function Gantt({
     const rs = monthStart(roadmap.from);
     const re = monthEnd(roadmap.to);
     const scroller = React.useRef<HTMLDivElement>(null);
+    const bodyRef = React.useRef<HTMLDivElement>(null);
     const contextAnchor = React.useRef<HTMLDivElement>(null);
+    const arrowMarkerId = React.useId();
     const [room, setRoom] = React.useState(0);
     const [zoom, setZoom] = React.useState(initialZoom);
     const [collapsed, setCollapsed] = React.useState<Set<string>>(() => new Set());
     const [activeId, setActiveId] = React.useState<string | null>(null);
     const [contextMenu, setContextMenu] = React.useState<{id: string; x: number; y: number} | null>(null);
+    const [arrows, setArrows] = React.useState<DependencyArrow[]>([]);
     const [renaming, setRenaming] = React.useState(false);
     const [contextTitle, setContextTitle] = React.useState('');
     const zoomAnchor = React.useRef<number | null>(null);
@@ -584,6 +588,7 @@ export function Gantt({
                         className={`mv-gantt__bar${readOnly ? ' mv-gantt__bar_ro' : ''}${
                             p ? ' mv-gantt__bar_drag' : ''
                         }${m.status ? ` mv-gantt__bar_${m.status}` : ''}`}
+                        data-milestone-bar={m.id}
                         style={{...barColor(m), left, width: w}}
                         title={`${m.title}: ${dates}${m.status ? ` · ${statusText(m)}` : ''}${
                             done != null ? ` · задачи закрыты на ${Math.round(done * 100)}%` : ''
@@ -688,6 +693,65 @@ export function Gantt({
             </EpicDropRow>
         );
     };
+
+    React.useLayoutEffect(() => {
+        const root = bodyRef.current;
+        if (!root) return;
+        if (activeId) {
+            setArrows([]);
+            return;
+        }
+        const update = () => {
+            const rootRect = root.getBoundingClientRect();
+            const bars = new Map<string, DOMRect>();
+            root.querySelectorAll<HTMLElement>('[data-milestone-bar]').forEach((bar) => {
+                const id = bar.dataset.milestoneBar;
+                if (id) bars.set(id, bar.getBoundingClientRect());
+            });
+            const round = (value: number) => Math.round(value * 100) / 100;
+            const next: DependencyArrow[] = [];
+            for (const target of roadmap.milestones) {
+                const to = bars.get(target.id);
+                if (!to) continue;
+                for (const blockerId of target.blockedBy ?? []) {
+                    const from = bars.get(blockerId);
+                    if (!from) continue;
+                    const x1 = round(from.right - rootRect.left + 2);
+                    const y1 = round(from.top - rootRect.top + from.height / 2);
+                    const x2 = round(to.left - rootRect.left - 2);
+                    const y2 = round(to.top - rootRect.top + to.height / 2);
+                    let d: string;
+                    if (Math.abs(y2 - y1) < 1 && x2 >= x1) {
+                        d = `M ${x1} ${y1} H ${x2}`;
+                    } else if (x2 - x1 >= 24) {
+                        const middleX = round((x1 + x2) / 2);
+                        d = `M ${x1} ${y1} H ${middleX} V ${y2} H ${x2}`;
+                    } else {
+                        const fromBend = round(x1 + 10);
+                        const toBend = round(x2 - 10);
+                        const laneY = Math.abs(y2 - y1) < 1 ? round(y1 + 28) : round((y1 + y2) / 2);
+                        d = `M ${x1} ${y1} H ${fromBend} V ${laneY} H ${toBend} V ${y2} H ${x2}`;
+                    }
+                    next.push({from: blockerId, to: target.id, d});
+                }
+            }
+            setArrows((current) =>
+                current.length === next.length &&
+                current.every((arrow, i) => arrow.from === next[i].from && arrow.to === next[i].to && arrow.d === next[i].d)
+                    ? current
+                    : next,
+            );
+        };
+        const observer = new ResizeObserver(update);
+        observer.observe(root);
+        root.querySelectorAll('.mv-gantt__row').forEach((row) => observer.observe(row));
+        root.addEventListener('transitionend', update);
+        update();
+        return () => {
+            observer.disconnect();
+            root.removeEventListener('transitionend', update);
+        };
+    }, [roadmap.milestones, roadmap.epics, collapsed, width, preview, activeId]);
 
     return (
         <DndContext
@@ -799,7 +863,7 @@ export function Gantt({
                     </div>
                 </div>
 
-                <div className="mv-gantt__body">
+                <div className="mv-gantt__body" ref={bodyRef}>
                     <div className="mv-gantt__grid" style={{left: 'var(--mv-gantt-label)', width}} aria-hidden="true">
                         {cells.map((c) => (
                             <span key={c.key} className="mv-gantt__line" style={{left: c.left}} />
@@ -818,6 +882,34 @@ export function Gantt({
                             </>
                         )}
                     </div>
+
+                    {arrows.length > 0 && (
+                        <svg className="mv-gantt__dependencies" width="100%" height="100%" aria-hidden="true">
+                            <defs>
+                                <marker
+                                    id={arrowMarkerId}
+                                    markerWidth="8"
+                                    markerHeight="8"
+                                    refX="7"
+                                    refY="4"
+                                    orient="auto"
+                                    markerUnits="userSpaceOnUse"
+                                >
+                                    <path d="M 0 0 L 8 4 L 0 8 Z" />
+                                </marker>
+                            </defs>
+                            {arrows.map((arrow, i) => (
+                                <path
+                                    key={`${arrow.from}:${arrow.to}:${i}`}
+                                    className="mv-gantt__dependency"
+                                    d={arrow.d}
+                                    markerEnd={`url(#${arrowMarkerId})`}
+                                    data-dependency-from={arrow.from}
+                                    data-dependency-to={arrow.to}
+                                />
+                            ))}
+                        </svg>
+                    )}
 
                     {items.length === 0 && (
                         <div className="mv-gantt__empty">
@@ -1418,7 +1510,8 @@ function RoadmapPage({map, ...p}: RoadmapsProps & {map: Roadmap}) {
             </div>
             <Text variant="caption-2" color="secondary" className="mv-map__hint">
                 Тяните полосу или её край, чтобы изменить сроки. За значок <span aria-hidden="true">⋮⋮</span> веху можно
-                перенести в другой эпик, а эпик — перетащить выше или ниже.
+                перенести в другой эпик, а эпик — перетащить выше или ниже. Стрелки показывают связи, которые добавляются
+                в карточке вехи в разделе «Блокируется вехами».
             </Text>
 
             <Gantt
@@ -1765,7 +1858,6 @@ function milestoneMeta(m: Milestone, all: Milestone[], tasks?: {done: number; to
 }
 
 const RECENT_COLORS_KEY = 'muravey:roadmap-recent-colors';
-const RECENT_COLORS_LIMIT = 7;
 const DEFAULT_COLORS = [
     {value: '#3697f1', name: 'Синий'},
     {value: '#30aa6e', name: 'Зелёный'},
@@ -1783,7 +1875,7 @@ function loadRecentColors() {
             const colors = stored
                 .filter((c): c is string => typeof c === 'string' && /^#[\da-f]{6}$/i.test(c))
                 .map((c) => c.toLowerCase());
-            const recent = [...new Set(colors)].slice(0, RECENT_COLORS_LIMIT);
+            const recent = [...new Set(colors)];
             if (recent.length > 0) return recent;
         }
     } catch {
@@ -1849,7 +1941,7 @@ function MilestoneDetails({
         if (disabled) return;
         const color = value.toLowerCase();
         auto.save({color});
-        setRecentColors((current) => [color, ...current.filter((c) => c !== color)].slice(0, RECENT_COLORS_LIMIT));
+        setRecentColors((current) => (current.includes(color) ? current : [...current, color]));
     };
     // сохранение нескольких вех показываем в том же статусе
     const allAuto = useAutosave<{list: Milestone[]}>((p) => (p.list ? onSaveAll(p.list) : null));

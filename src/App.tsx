@@ -23,6 +23,8 @@ import {
     ArrowUturnCcwLeft,
     BarsUnaligned,
     CircleCheck,
+    ChevronsCollapseHorizontal,
+    ChevronsExpandHorizontal,
     Cube,
     Flag,
     Link,
@@ -80,6 +82,8 @@ import {NotificationCenter} from './Notifications';
 import {SortableList, useSortableRow} from './SortableList';
 import logo from './assets/logo.png';
 
+const SIDEBAR_COLLAPSED_KEY = 'muravey:sidebar-collapsed';
+
 type View = 'tasks' | 'focus' | 'done' | 'roadmap' | 'stakeholders' | 'products';
 // вкладки со своими сущностями, а не со списками задач
 const isMapView = (v: View): v is 'roadmap' | 'stakeholders' | 'products' =>
@@ -127,6 +131,20 @@ export function App() {
     const [tags, setTags] = React.useState<Tag[]>([]);
     const [error, setError] = React.useState<string | null>(null);
     const [connectionLost, setConnectionLost] = React.useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = React.useState(() => {
+        try {
+            return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
+        } catch {
+            return false;
+        }
+    });
+    React.useEffect(() => {
+        try {
+            localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(sidebarCollapsed));
+        } catch {
+            /* состояние меню просто не сохранится между открытиями */
+        }
+    }, [sidebarCollapsed]);
     // в адресе: #tasks, #roadmap/<id карты>, #stakeholders/<id карты> или #products/<id продукта>
     const [view, setView] = React.useState<View>(() => {
         const h = window.location.hash.slice(1).split('/')[0];
@@ -690,22 +708,41 @@ export function App() {
     if (login) return <LoginScreen opts={login.opts} onReady={login.connect} />;
 
     return (
-        <div className={`mv-app mv-app_shell${view === 'roadmap' && mapId ? ' mv-app_shell_roadmap' : ''}`}>
+        <div
+            className={`mv-app mv-app_shell${view === 'roadmap' && mapId ? ' mv-app_shell_roadmap' : ''}${
+                sidebarCollapsed ? ' mv-app_shell_collapsed' : ''
+            }`}
+        >
             {feast > 0 && <MonkeyFeast key={feast} onEnd={() => setFeast(0)} />}
-            <aside className="mv-sidebar">
-                <div className="mv-brand">
-                    <img src={logo} alt="" className="mv-mark" />
-                    <Text variant="header-1" as="h1" className="mv-title">
-                        Муравей
-                    </Text>
+            <aside className={`mv-sidebar${sidebarCollapsed ? ' mv-sidebar_collapsed' : ''}`}>
+                <div className="mv-sidebar__head">
+                    <div className="mv-brand">
+                        <img src={logo} alt="" className="mv-mark" />
+                        <Text variant="header-1" as="h1" className="mv-title">
+                            Муравей
+                        </Text>
+                    </div>
+                    <button
+                        type="button"
+                        className="mv-sidebar__toggle"
+                        onClick={() => setSidebarCollapsed((current) => !current)}
+                        aria-label={sidebarCollapsed ? 'Развернуть меню' : 'Свернуть меню'}
+                        aria-expanded={!sidebarCollapsed}
+                        aria-controls="mv-sidebar-nav"
+                        title={sidebarCollapsed ? 'Развернуть меню' : 'Свернуть меню'}
+                    >
+                        <Icon data={sidebarCollapsed ? ChevronsExpandHorizontal : ChevronsCollapseHorizontal} size={18} />
+                    </button>
                 </div>
-                <nav className="mv-sidebar__nav" aria-label="Разделы">
+                <nav id="mv-sidebar-nav" className="mv-sidebar__nav" aria-label="Разделы">
                     {tabs.map((t) => (
                         <button
                             key={t.id}
                             type="button"
                             className={`mv-sidebar__item${view === t.id ? ' mv-sidebar__item_active' : ''}`}
                             aria-current={view === t.id ? 'page' : undefined}
+                            aria-label={sidebarCollapsed ? t.title : undefined}
+                            title={sidebarCollapsed ? t.title : undefined}
                             onClick={() => switchView(t.id)}
                         >
                             <Icon data={t.icon} size={18} />

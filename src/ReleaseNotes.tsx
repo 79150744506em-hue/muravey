@@ -1,6 +1,6 @@
 import React from 'react';
 import {Dialog, Icon} from '@gravity-ui/uikit';
-import {Plus} from '@gravity-ui/icons';
+import {CircleCheck, Plus} from '@gravity-ui/icons';
 import logo from './assets/logo.png';
 
 const SEEN_KEY = 'muravey:release-notes-seen';
@@ -45,9 +45,10 @@ export function ReleaseNotes({ready}: {ready: boolean}) {
                         <span className="mv-release__version">Версия {__APP_VERSION__}</span>
                     </div>
                     <span className="mv-release__eyebrow">ЧТО НОВОГО</span>
-                    <h2 className="mv-release__title">Задачи всегда синхронизированы</h2>
+                    <h2 className="mv-release__title">Roadmap стал нагляднее</h2>
                     <p className="mv-release__lead">
-                        Открывайте Муравей на телефоне и компьютере: изменения на одном устройстве сразу появятся на другом.
+                        Показывайте зависимости между вехами стрелками и освобождайте больше места для работы на большом
+                        экране.
                     </p>
 
                     <section className="mv-release__section">
@@ -59,10 +60,27 @@ export function ReleaseNotes({ready}: {ready: boolean}) {
                         </h3>
                         <ul>
                             <li>
-                                Создание, редактирование, выполнение и удаление задач автоматически синхронизируются между
-                                устройствами.
+                                Зависимости между вехами теперь видны на дорожной карте: стрелки соединяют вехи внутри
+                                одного эпика и между разными эпиками.
                             </li>
-                            <li>Теги тоже обновляются без перезагрузки страницы.</li>
+                            <li>
+                                Левое меню на десктопе можно свернуть до значков и развернуть обратно. Выбранное состояние
+                                сохраняется.
+                            </li>
+                        </ul>
+                    </section>
+
+                    <section className="mv-release__section">
+                        <h3>
+                            <span className="mv-release__section-icon mv-release__section-icon_fixed">
+                                <Icon data={CircleCheck} size={15} />
+                            </span>
+                            Исправлено
+                        </h3>
+                        <ul>
+                            <li>
+                                Свой цвет добавляется в палитру, а все ранее использованные цвета остаются на своих местах.
+                            </li>
                         </ul>
                     </section>
 
