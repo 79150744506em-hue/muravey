@@ -1326,7 +1326,12 @@ function RoadmapPage({map, ...p}: RoadmapsProps & {map: Roadmap}) {
     const mapRef = React.useRef(map);
     mapRef.current = map;
     const readOnly = p.disabled || p.access === 'view';
-    const saveMap = (patch: Partial<Roadmap>) => (readOnly ? null : p.onSave({...mapRef.current, ...patch}));
+    const saveMap = (patch: Partial<Roadmap>) => {
+        if (readOnly) return null;
+        const next = {...mapRef.current, ...patch};
+        mapRef.current = next;
+        return p.onSave(next);
+    };
     const auto = useAutosave<Roadmap>(saveMap);
     const patchMilestone = (id: string, patch: Partial<Milestone>) =>
         saveMap({milestones: mapRef.current.milestones.map((x) => (x.id === id ? {...x, ...patch} : x))});
@@ -1357,7 +1362,7 @@ function RoadmapPage({map, ...p}: RoadmapsProps & {map: Roadmap}) {
         };
         const milestones = [...current.milestones];
         milestones.splice(index >= 0 ? index + 1 : milestones.length, 0, copy);
-        p.onSave({...current, milestones});
+        saveMap({milestones});
         p.onOpenMilestone(copy.id);
     };
     const moveMilestone = (id: string, epicId: string | null) => {

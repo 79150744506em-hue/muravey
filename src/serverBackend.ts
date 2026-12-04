@@ -362,6 +362,10 @@ export function createCollaborativeServerBackend(
                 await wait(100);
                 continue;
             }
+            if (document.visibilityState === 'hidden') {
+                await wait(500);
+                continue;
+            }
             try {
                 const requested = [...documents.values()]
                     .filter((runtime) => runtime.synced && !runtime.dirty)
@@ -447,18 +451,18 @@ export function createCollaborativeServerBackend(
             onProducts(merged<Product>('product', state.products));
             onCollaboration?.(collaboration);
             void refresh().finally(() => void poll());
-            const onVis = () => {
-                if (document.visibilityState === 'visible') void refresh();
+            const resume = () => {
+                if (document.visibilityState === 'visible') void poll();
             };
-            document.addEventListener('visibilitychange', onVis);
-            window.addEventListener('focus', refresh);
-            window.addEventListener('online', refresh);
+            document.addEventListener('visibilitychange', resume);
+            window.addEventListener('focus', resume);
+            window.addEventListener('online', resume);
             return () => {
                 alive = false;
                 subs.delete(subscriber);
-                document.removeEventListener('visibilitychange', onVis);
-                window.removeEventListener('focus', refresh);
-                window.removeEventListener('online', refresh);
+                document.removeEventListener('visibilitychange', resume);
+                window.removeEventListener('focus', resume);
+                window.removeEventListener('online', resume);
             };
         },
         saveTask: (task) => send({action: 'saveTask', item: task}, (s) => ({...s, tasks: upsert(s.tasks, task)})),

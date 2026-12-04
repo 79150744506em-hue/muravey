@@ -5,7 +5,7 @@ const webpush = require('web-push');
 const KINDS = new Set(['product', 'roadmap', 'stakeholderMap']);
 const STATE_KEYS = {product: 'products', roadmap: 'roadmaps', stakeholderMap: 'stakeholders'};
 const ARRAY_KEYS = {product: 'tasks', roadmap: 'milestones', stakeholderMap: 'stakeholders'};
-const POLL_MS = 200;
+const POLL_MS = 1000;
 const WAIT_MS = 6500;
 const MAX_UPDATE_BYTES = 3 * 1024 * 1024;
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
@@ -146,11 +146,30 @@ async function mutateIndex(uid, iam, deps, mutate) {
     return null;
 }
 
-async function addMembership(uid, ref, iam, deps) {
+async function addMembership(uid, ref, iam, deps, revision) {
     const key = documentKey(ref.kind, ref.ownerId, ref.id);
     await mutateIndex(uid, iam, deps, (index) => {
-        if (index.memberships.some((item) => item.key === key)) return false;
-        index.memberships.push({key, ...ref});
+        const existing = index.memberships.find((item) => item.key === key);
+        if (existing) {
+            if (existing.revision === revision) return false;
+            existing.revision = revision;
+            return;
+        }
+        index.memberships.push({key, ...ref, revision});
+    });
+}
+
+async function syncDocumentMemberships(doc, iam, deps) {
+    const ref = {kind: doc.kind, ownerId: doc.ownerId, id: doc.id};
+    const userIds = [...new Set([doc.ownerId, ...Object.keys(doc.members || {})])];
+    await Promise.all(userIds.map((uid) => addMembership(uid, ref, iam, deps, doc.revision)));
+}
+
+async function syncStateRevision(uid, revision, iam, deps) {
+    if (!Number.isInteger(revision)) return;
+    await mutateIndex(uid, iam, deps, (index) => {
+        if (Number.isInteger(index.stateRevision) && index.stateRevision >= revision) return false;
+        index.stateRevision = revision;
     });
 }
 
@@ -204,6 +223,7 @@ async function mirrorEntity(ref, data, iam, deps) {
         if (membershipChanged) state._revision = (Number(state._revision) || 0) + 1;
         try {
             await deps.writeJson(iam, deps.stateKey(ref.ownerId), state, saved.etag, saved.data === null);
+            if (membershipChanged) await syncStateRevision(ref.ownerId, state._revision, iam, deps);
             return;
         } catch (e) {
             if (e?.statusCode !== 409 || attempt === 4) throw e;
@@ -211,9 +231,9 @@ async function mirrorEntity(ref, data, iam, deps) {
     }
 }
 
-async function readVisibleDocuments(uid, iam, deps, index) {
+async function readDocuments(uid, iam, deps, memberships) {
     const documents = await Promise.all(
-        index.memberships.map(async (membership) => {
+        memberships.map(async (membership) => {
             const ref = {kind: membership.kind, ownerId: membership.ownerId, id: membership.id};
             if (!KINDS.has(ref.kind) || !ref.ownerId || !ref.id) return null;
             const doc = await deps.readJson(iam, entityKey(ref.kind, ref.ownerId, ref.id));
@@ -221,6 +241,10 @@ async function readVisibleDocuments(uid, iam, deps, index) {
         }),
     );
     return documents.filter(Boolean);
+}
+
+async function readVisibleDocuments(uid, iam, deps, index) {
+    return readDocuments(uid, iam, deps, index.memberships);
 }
 
 function collaborationMeta(identity, index) {
@@ -243,6 +267,7 @@ async function repairOwnerEmail(doc, identity, iam, deps) {
         try {
             const next = {...current, ownerEmail: identity.email, revision: current.revision + 1, updatedAt: new Date().toISOString()};
             await deps.writeJson(iam, path, next, saved.etag, false);
+            await syncDocumentMemberships(next, iam, deps);
             return next;
         } catch (e) {
             if (e?.statusCode !== 409 || attempt === 4) throw e;
@@ -318,9 +343,9 @@ async function saveEntity(req, identity, iam, deps) {
                 if (e?.statusCode === 409 && attempt < 4) continue;
                 throw e;
             }
-            await addMembership(ref.ownerId, ref, iam, deps);
-            if (contentChanged) await mirrorEntity(ref, data, iam, deps);
         }
+        await syncDocumentMemberships(next, iam, deps);
+        if (changed && contentChanged) await mirrorEntity(ref, data, iam, deps);
         const diff = Buffer.from(Y.encodeStateAsUpdate(doc, vector)).toString('base64');
         result = {document: publicDocument(next, identity.id, diff), key};
         break;
@@ -367,9 +392,10 @@ async function setAccess(req, identity, iam, deps) {
         break;
     }
     if (!shared) throw deps.fail(409, 'state_conflict');
+    await syncDocumentMemberships(shared.doc, iam, deps);
     const key = documentKey(ref.kind, ref.ownerId, ref.id);
     await mutateIndex(account.id, iam, deps, (index) => {
-        if (!index.memberships.some((item) => item.key === key)) index.memberships.push({key, ...ref});
+        if (!index.memberships.some((item) => item.key === key)) index.memberships.push({key, ...ref, revision: shared.doc.revision});
         const notification = {
             id: crypto.randomUUID(),
             type: 'shared',
@@ -412,6 +438,7 @@ async function removeAccess(req, identity, iam, deps, leave = false) {
             throw e;
         }
         await removeMembership(userId, documentKey(ref.kind, ref.ownerId, ref.id), iam, deps);
+        await syncDocumentMemberships(next, iam, deps);
         return {ok: true};
     }
     throw deps.fail(409, 'state_conflict');
@@ -512,29 +539,48 @@ async function sync(req, identity, iam, deps) {
     const requestedStateRevision = Number(req.stateRevision) || 0;
     const started = Date.now();
     do {
-        const [index, storedState] = await Promise.all([
-            readIndex(identity.id, iam, deps).then((saved) => saved.data),
-            deps.readJson(iam, deps.stateKey(identity.id)),
-        ]);
-        const currentStateRevision = Number(storedState?._revision) || 0;
-        const stateChanged = currentStateRevision !== requestedStateRevision;
-        const visible = await readVisibleDocuments(identity.id, iam, deps, index);
-        const visibleKeys = new Set(visible.map((doc) => documentKey(doc.kind, doc.ownerId, doc.id)));
-        const removed = [...requested.keys()].filter((key) => !visibleKeys.has(key));
-        const documents = [];
-        for (const doc of visible) {
-            const key = documentKey(doc.kind, doc.ownerId, doc.id);
-            const previous = requested.get(key);
-            if (previous && previous.revision >= doc.revision) continue;
-            const ydoc = openDocument(doc.state, doc, deps.fail);
-            const diff = Buffer.from(Y.encodeStateAsUpdate(ydoc, previous?.stateVector)).toString('base64');
-            documents.push(publicDocument(doc, identity.id, diff));
+        let index = (await readIndex(identity.id, iam, deps)).data;
+        if (!Number.isInteger(index.stateRevision)) {
+            const storedState = await deps.readJson(iam, deps.stateKey(identity.id));
+            const stateRevision = Number(storedState?._revision) || 0;
+            const updated = await mutateIndex(identity.id, iam, deps, (current) => {
+                if (Number.isInteger(current.stateRevision)) return false;
+                current.stateRevision = stateRevision;
+            });
+            index = updated || (await readIndex(identity.id, iam, deps)).data;
         }
+        const stateChanged = (Number(index.stateRevision) || 0) !== requestedStateRevision;
+        const memberships = index.memberships.filter((item) => KINDS.has(item.kind) && item.ownerId && item.id);
+        const visibleKeys = new Set(memberships.map((item) => documentKey(item.kind, item.ownerId, item.id)));
+        const removed = new Set([...requested.keys()].filter((key) => !visibleKeys.has(key)));
+        const changedMemberships = memberships.filter((item) => {
+            const previous = requested.get(documentKey(item.kind, item.ownerId, item.id));
+            return !previous || (Number.isInteger(item.revision) && item.revision > previous.revision);
+        });
         const indexChanged = Number(req.indexRevision) !== Number(index.revision || 0);
-        if (stateChanged || documents.length || removed.length || indexChanged || Date.now() - started >= WAIT_MS) {
+        if (stateChanged || changedMemberships.length || removed.size || indexChanged || Date.now() - started >= WAIT_MS) {
+            const [storedState, visible] = await Promise.all([
+                stateChanged ? deps.readJson(iam, deps.stateKey(identity.id)) : null,
+                readDocuments(identity.id, iam, deps, changedMemberships),
+            ]);
+            const readableKeys = new Set(visible.map((doc) => documentKey(doc.kind, doc.ownerId, doc.id)));
+            for (const item of changedMemberships) {
+                const key = documentKey(item.kind, item.ownerId, item.id);
+                if (!readableKeys.has(key)) removed.add(key);
+            }
+            const documents = [];
+            for (const doc of visible) {
+                const key = documentKey(doc.kind, doc.ownerId, doc.id);
+                const previous = requested.get(key);
+                if (previous && previous.revision >= doc.revision) continue;
+                const ydoc = openDocument(doc.state, doc, deps.fail);
+                const diff = Buffer.from(Y.encodeStateAsUpdate(ydoc, previous?.stateVector)).toString('base64');
+                documents.push(publicDocument(doc, identity.id, diff));
+            }
+            const currentStateRevision = Number(storedState?._revision) || 0;
             return {
                 documents,
-                removed,
+                removed: [...removed],
                 ...(stateChanged ? {state: deps.publicState(storedState || {}), stateRevision: currentStateRevision} : {}),
                 ...collaborationMeta(identity, index),
             };
@@ -555,12 +601,14 @@ async function replaceOwnedDocument(ref, data, identity, iam, deps) {
         ydoc.transact(() => ydoc.getMap('entity').set('root', encodeJson(data)));
         entityData(ydoc, ref, deps.fail);
         try {
-            await deps.writeJson(iam, path, {
+            const next = {
                 ...doc,
                 state: Buffer.from(Y.encodeStateAsUpdate(ydoc)).toString('base64'),
                 revision: doc.revision + 1,
                 updatedAt: new Date().toISOString(),
-            }, saved.etag, false);
+            };
+            await deps.writeJson(iam, path, next, saved.etag, false);
+            await syncDocumentMemberships(next, iam, deps);
             return;
         } catch (e) {
             if (e?.statusCode !== 409 || attempt === 4) throw e;
@@ -610,12 +658,14 @@ async function updatePublicShare(req, identity, iam, deps, state) {
         const encoded = Buffer.from(Y.encodeStateAsUpdate(ydoc)).toString('base64');
         if (encoded === doc.state) return;
         try {
-            await deps.writeJson(iam, path, {
+            const next = {
                 ...doc,
                 state: encoded,
                 revision: doc.revision + 1,
                 updatedAt: new Date().toISOString(),
-            }, saved.etag, false);
+            };
+            await deps.writeJson(iam, path, next, saved.etag, false);
+            await syncDocumentMemberships(next, iam, deps);
             return;
         } catch (e) {
             if (e?.statusCode !== 409 || attempt === 4) throw e;
@@ -648,4 +698,4 @@ async function handle(req, identity, iam, deps) {
     }
 }
 
-module.exports = {handle, workspace, updatePublicShare, syncLegacyState};
+module.exports = {handle, workspace, updatePublicShare, syncLegacyState, syncStateRevision};

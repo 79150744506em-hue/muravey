@@ -252,6 +252,7 @@ async function handle(req, headers, iam) {
 
     if (req.action === 'listBackups') return {backups: await listBackups(uid, iam)};
     const state = await updateState(req, uid, iam, identity.email);
+    if (req.action !== 'state') await collaboration.syncStateRevision(uid, state.stateRevision, iam, deps);
     await collaboration.syncLegacyState(req, identity, iam, deps, state);
     await collaboration.updatePublicShare(req, identity, iam, deps, state);
     return collaboration.workspace(identity, iam, deps, state);
