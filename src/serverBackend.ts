@@ -424,6 +424,14 @@ export function createCollaborativeServerBackend(
         }
     };
 
+    const agentRequest = async (body: Record<string, unknown>) => {
+        try {
+            return await deps.api(body, token);
+        } catch (error) {
+            throw fail(error as {status?: number; code?: string});
+        }
+    };
+
     const request = async (body: Record<string, unknown>, reload = true) => {
         try {
             const response = await deps.api(body, token);
@@ -544,6 +552,16 @@ export function createCollaborativeServerBackend(
         },
         async unsubscribePush(endpoint: string) {
             await request({action: 'pushUnsubscribe', endpoint}, false);
+        },
+        async listAgents() {
+            const response = await agentRequest({action: 'listAgents'});
+            return Array.isArray(response.agents) ? response.agents : [];
+        },
+        async createAgent(name: string, access: 'read' | 'write', expiresInDays: number) {
+            return agentRequest({action: 'createAgent', name, access, expiresInDays});
+        },
+        async revokeAgent(id: string) {
+            await agentRequest({action: 'revokeAgent', id});
         },
         async signOut() {
             deps.forget();

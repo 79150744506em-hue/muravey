@@ -1,5 +1,5 @@
 // Офлайн-кэш установленного приложения: страница берётся из кэша и обновляется в фоне.
-// Запросы к /api и чужим сайтам не трогаем: задачи кэширует само приложение.
+// Запросы к /api, /mcp и чужим сайтам не трогаем: задачи кэширует само приложение.
 const CACHE = 'muravey-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
@@ -47,7 +47,13 @@ self.addEventListener('notificationclick', (e) => {
 self.addEventListener('fetch', (e) => {
     const req = e.request;
     const url = new URL(req.url);
-    if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api')) return;
+    if (
+        req.method !== 'GET' ||
+        url.origin !== self.location.origin ||
+        url.pathname.startsWith('/api') ||
+        url.pathname.startsWith('/mcp')
+    )
+        return;
     // все адреса приложения (#вкладки, ?roadmap=…) — это одна страница index.html
     const key = req.mode === 'navigate' ? '/' : url.pathname;
     // сначала из кэша — приложение открывается сразу, свежая версия скачивается в фоне

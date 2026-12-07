@@ -35,6 +35,21 @@ export interface AppNotification {
     readAt: string | null;
 }
 
+export type AgentAccess = 'read' | 'write';
+
+export interface AgentToken {
+    id: string;
+    name: string;
+    access: AgentAccess;
+    createdAt: string;
+    expiresAt: string | null;
+}
+
+export interface IssuedAgentToken {
+    agent: AgentToken;
+    token: string;
+}
+
 export interface CollaborationState {
     user: {id: string; email: string} | null;
     documents: Record<string, EntityDocument>;

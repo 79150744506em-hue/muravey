@@ -41,10 +41,13 @@ const MIME = {
 };
 http.createServer(async (req, res) => {
     const pathname = req.url.split('?')[0];
-    if (req.url === '/api' && req.method === 'POST') {
+    if ((pathname === '/api' || pathname === '/mcp') && ['POST', 'GET', 'DELETE'].includes(req.method)) {
         let body = '';
         for await (const chunk of req) body += chunk;
-        const result = await handler({body, headers: req.headers, isBase64Encoded: false}, {token: {access_token: 'x'}});
+        const result = await handler(
+            {body, headers: req.headers, isBase64Encoded: false, path: pathname, httpMethod: req.method},
+            {token: {access_token: 'x'}},
+        );
         res.writeHead(result.statusCode, result.headers);
         return res.end(result.body);
     }

@@ -1,4 +1,16 @@
-import type {CollaborationState, EntityKind, Product, Roadmap, SharedAccess, StakeholderMap, Tag, Task} from './types';
+import type {
+    AgentAccess,
+    AgentToken,
+    CollaborationState,
+    EntityKind,
+    IssuedAgentToken,
+    Product,
+    Roadmap,
+    SharedAccess,
+    StakeholderMap,
+    Tag,
+    Task,
+} from './types';
 import {createCollaborativeServerBackend} from './serverBackend';
 
 export interface BackupSnapshot {
@@ -47,6 +59,9 @@ export interface Backend {
     markNotificationsRead?(ids?: string[]): Promise<void>;
     subscribePush?(subscription: PushSubscriptionJSON): Promise<void>;
     unsubscribePush?(endpoint: string): Promise<void>;
+    listAgents?(): Promise<AgentToken[]>;
+    createAgent?(name: string, access: AgentAccess, expiresInDays: number): Promise<IssuedAgentToken>;
+    revokeAgent?(id: string): Promise<void>;
     /** выйти из аккаунта (есть только там, где есть вход) */
     signOut?(): Promise<void>;
 }

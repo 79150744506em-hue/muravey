@@ -1,6 +1,13 @@
 import React from 'react';
 import {Button, Dialog, DropdownMenu, Icon, Loader} from '@gravity-ui/uikit';
-import {ArrowDownToLine, ArrowRightFromSquare, ArrowUpFromLine, ArrowUturnCcwLeft, Ellipsis} from '@gravity-ui/icons';
+import {
+    ArrowDownToLine,
+    ArrowRightFromSquare,
+    ArrowUpFromLine,
+    ArrowUturnCcwLeft,
+    Ellipsis,
+    PlugConnection,
+} from '@gravity-ui/icons';
 
 import type {Backend, BackupSnapshot} from './store';
 import type {Product, Roadmap, StakeholderMap, Tag, Task} from './types';
@@ -95,6 +102,7 @@ export function BackupMenu({
     stakeholders,
     products,
     onResult,
+    onOpenAgents,
 }: {
     backend: Backend | null;
     tasks: Task[];
@@ -103,6 +111,7 @@ export function BackupMenu({
     stakeholders: StakeholderMap[];
     products: Product[];
     onResult: (r: {ok: boolean; message: string; code?: string}) => void;
+    onOpenAgents?: () => void;
 }) {
     const fileRef = React.useRef<HTMLInputElement>(null);
     const [pending, setPending] = React.useState<Parsed | null>(null);
@@ -231,6 +240,15 @@ export function BackupMenu({
                         action: () => fileRef.current?.click(),
                         disabled: !backend,
                     },
+                    ...(onOpenAgents
+                        ? [
+                              {
+                                  text: 'ИИ-агенты',
+                                  iconStart: <Icon data={PlugConnection} size={16} />,
+                                  action: onOpenAgents,
+                              },
+                          ]
+                        : []),
                     ...(backend?.signOut
                         ? [
                               {

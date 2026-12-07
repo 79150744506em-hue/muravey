@@ -157,6 +157,15 @@ if [ "$LOGIN_CODE" != "401" ] || ! jq -e '.error == "wrong_password"' >/dev/null
   exit 1
 fi
 echo "POST /api login → $LOGIN_CODE $LOGIN_BODY"
+MCP_UNAUTHORIZED="$(curl -sS --max-time 30 -X POST -H 'Content-Type: application/json' \
+  -d '{}' -w '\n%{http_code}' "https://$DOMAIN/mcp")"
+MCP_CODE="${MCP_UNAUTHORIZED##*$'\n'}"
+MCP_BODY="${MCP_UNAUTHORIZED%$'\n'*}"
+if [ "$MCP_CODE" != "401" ] || ! jq -e '.error == "unauthorized"' >/dev/null <<<"$MCP_BODY"; then
+  echo "::error title=Проверка MCP не пройдена::POST /mcp без ключа → $MCP_CODE $MCP_BODY"
+  exit 1
+fi
+echo "POST /mcp без ключа → 401"
 
 echo "Готово: https://$DOMAIN"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

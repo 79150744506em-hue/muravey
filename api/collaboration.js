@@ -698,4 +698,8 @@ async function handle(req, identity, iam, deps) {
     }
 }
 
-module.exports = {handle, workspace, updatePublicShare, syncLegacyState, syncStateRevision};
+function entityFromDocument(document, fail) {
+    return entityData(openDocument(document.state, document, fail), document, fail);
+}
+
+module.exports = {handle, workspace, updatePublicShare, syncLegacyState, syncStateRevision, entityFromDocument};

@@ -70,6 +70,7 @@ import {AddListItem} from './AddListItem';
 import {DateField} from './DateField';
 import {TaskPicker} from './TaskPicker';
 import {BackupMenu} from './Backup';
+import {AgentTokensDialog} from './AgentTokens';
 import {ReleaseNotes} from './ReleaseNotes';
 import {BacklogBoard} from './BacklogBoard';
 import {DescriptionEditor} from './DescriptionEditor';
@@ -177,6 +178,7 @@ export function App() {
     const draftRef = React.useRef<Task | null>(null);
     const newTitleRef = React.useRef<HTMLTextAreaElement>(null);
     const [tagsOpen, setTagsOpen] = React.useState(false);
+    const [agentsOpen, setAgentsOpen] = React.useState(false);
     const [tagFilter, setTagFilter] = React.useState<string[]>(() => {
         try {
             const v = JSON.parse(localStorage.getItem(FILTER_KEY) ?? '[]');
@@ -784,6 +786,7 @@ export function App() {
                         roadmaps={roadmaps ?? []}
                         stakeholders={peopleMaps ?? []}
                         products={products ?? []}
+                        onOpenAgents={backend?.listAgents ? () => setAgentsOpen(true) : undefined}
                         onResult={(r) => {
                             if (r.ok) setNotice(r.message);
                             else if (r.code === 'connection_lost') setConnectionLost(true);
@@ -1083,6 +1086,8 @@ export function App() {
                 onSave={(t) => backend && run(backend.saveTag(t))}
                 onRemove={removeTag}
             />
+
+            <AgentTokensDialog backend={backend} open={agentsOpen} onClose={() => setAgentsOpen(false)} />
 
             <ShareDialog
                 open={Boolean(sharing)}

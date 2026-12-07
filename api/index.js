@@ -6,8 +6,12 @@
 //   shares/<ключ>.json           — публичная ссылка на дорожную карту {u: id пользователя, r: id карты}
 //   entities/<владелец>/<тип>/<id>.json — общий CRDT-документ и участники
 //   users/<id>/sharing.json     — подписки на документы, уведомления и Web Push
+//   users/<id>/agents.json      — названия, права, сроки и хэши ключей ИИ-агентов
 const crypto = require('node:crypto');
 const collaboration = require('./collaboration');
+const agents = require('./agents');
+const taskCommands = require('./taskCommands');
+const mcp = require('./mcp');
 
 const BUCKET = process.env.BUCKET;
 // Секрет для подписи ключей входа (секрет MURAVEY_PASSWORD в GitHub)
@@ -245,8 +249,14 @@ async function handle(req, headers, iam) {
     const auth = headers.Authorization || headers.authorization || '';
     const identity = readToken(auth.replace(/^Bearer\s+/i, ''));
     if (!identity) throw fail(401, 'unauthorized');
+    return authenticated(req, identity, iam);
+}
+
+async function authenticated(req, identity, iam) {
     const uid = identity.id;
-    const deps = {readJson, writeJson, deleteKey, fail, stateKey, accountKey, normEmail, shareKey, publicState};
+    const deps = {readJson, writeJson, deleteKey, fail, stateKey, accountKey, normEmail, shareKey, publicState, safeEqual};
+    const managedAgents = await agents.handle(req, identity, iam, deps);
+    if (managedAgents) return managedAgents;
     const collaborative = await collaboration.handle(req, identity, iam, deps);
     if (collaborative) return collaborative;
 
@@ -276,6 +286,18 @@ async function updateState(req, uid, iam, email = '') {
 
         try {
             switch (req.action) {
+                case 'agentCreateTask': {
+                    const result = taskCommands.create(req.input, state, new Date().toISOString(), req.today, fail);
+                    if (!result.changed) return {...publicState(state), stateRevision: stateRevision(state)};
+                    state.tasks = upsert(state.tasks, result.task);
+                    break;
+                }
+                case 'agentPatchTask': {
+                    const result = taskCommands.patch(req.id, req.patch, state, new Date().toISOString(), req.today, fail);
+                    if (!result.changed) return {...publicState(state), stateRevision: stateRevision(state)};
+                    state.tasks = upsert(state.tasks, result.task);
+                    break;
+                }
                 case 'saveTask':
                     if (!isObj(req.item)) throw fail(400, 'bad_item');
                     state.tasks = upsert(state.tasks, req.item);
@@ -404,6 +426,15 @@ module.exports.handler = async function (event, context) {
     if (!iam) return reply(500, {error: 'no_service_account'});
 
     try {
+        const path = String(event.path || '').replace(/\/+$/, '');
+        if (path === '/mcp' || req.jsonrpc === '2.0') {
+            const deps = {readJson, writeJson, deleteKey, fail, stateKey, accountKey, normEmail, shareKey, publicState, safeEqual};
+            return await mcp.handle(event, req, {
+                ...deps,
+                authenticate: (token) => agents.authenticate(token, iam, deps),
+                run: (action, identity) => authenticated(action, identity, iam),
+            });
+        }
         return reply(200, await handle(req, event.headers || {}, iam));
     } catch (e) {
         if (e.statusCode) return reply(e.statusCode, {error: e.message});

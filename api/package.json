@@ -1,1 +1,1 @@
-{"type":"commonjs","private":true,"dependencies":{"web-push":"^4.0.0","yjs":"^13.6.33"}}
+{"type":"commonjs","private":true,"dependencies":{"@modelcontextprotocol/server":"^2.4.0","web-push":"^4.0.0","yjs":"^13.6.33"}}
