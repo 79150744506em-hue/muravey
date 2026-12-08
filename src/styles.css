@@ -62,8 +62,9 @@ body {
     gap: var(--g-spacing-4);
 }
 .mv-app_shell {
-    max-width: 1440px;
+    max-width: none;
     min-height: 100dvh;
+    margin: 0;
     padding: 0 32px;
     display: grid;
     grid-template-columns: 220px minmax(0, 1fr);
@@ -208,6 +209,7 @@ body {
     max-width: var(--mv-max);
     min-width: 0;
     box-sizing: border-box;
+    justify-self: center;
     display: flex;
     flex-direction: column;
     gap: var(--g-spacing-4);
@@ -1069,12 +1071,8 @@ body {
         animation: none;
     }
 }
-.mv-details .mv-details__title textarea.g-text-area__control,
-.mv-details .mv-details__title.g-text-area textarea.g-text-area__control {
+.mv-details .mv-details__title textarea.g-text-area__control {
     padding: 6px 10px;
-    font-weight: 600;
-    font-size: var(--g-text-subheader-3-font-size, 17px);
-    line-height: var(--g-text-subheader-3-line-height, 24px);
 }
 
 /* ---------- планирование перетаскиванием ---------- */
@@ -3676,6 +3674,9 @@ button.mv-gantt__label:not(:disabled):hover .mv-gantt__name {
     .mv-app_shell {
         padding-bottom: calc(var(--mv-tabbar-h) + env(safe-area-inset-bottom) + var(--g-spacing-6));
     }
+    .mv-version {
+        padding-bottom: calc(var(--mv-tabbar-h) + env(safe-area-inset-bottom) + 16px);
+    }
 
     /* шапка: одна строка, прилипает сверху */
     .mv-header {
@@ -3867,7 +3868,7 @@ button.mv-gantt__label:not(:disabled):hover .mv-gantt__name {
 }
 
 /* Панель задачи на широком экране, нижний лист на телефоне. */
-@media (min-width: 900px) {
+@media (min-width: 901px) {
     .g-modal.mv-task-modal { background-color: transparent; }
     .mv-task-modal .g-modal__content-aligner { justify-content: flex-end; align-items: stretch; }
     .mv-task-modal .g-modal__content {

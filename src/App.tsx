@@ -2083,6 +2083,44 @@ function TaskDetails({
                 />
             </section>
 
+            {!isNew && (
+                <section className="mv-field mv-details__comments">
+                    <Text variant="subheader-1">
+                        Комментарии{task.comments.length ? ` · ${task.comments.length}` : ''}
+                    </Text>
+                    <TextArea
+                        id="mv-task-comment"
+                        size="m"
+                        minRows={2}
+                        value={comment}
+                        onUpdate={setComment}
+                        placeholder="Заметка для себя. Ctrl+Enter, чтобы добавить"
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                                e.preventDefault();
+                                addComment();
+                            }
+                        }}
+                    />
+                    {task.comments.length > 0 && (
+                        <ol className="mv-comments">
+                            {[...task.comments]
+                                .sort((x, y) => y.at.localeCompare(x.at))
+                                .map((c) => (
+                                    <li key={c.id} className="mv-comment">
+                                        <Text variant="caption-2" color="secondary" className="mv-comment__at">
+                                            {fmtDateTime.format(new Date(c.at))}
+                                        </Text>
+                                        <Text variant="body-1" className="mv-comment__text">
+                                            {c.text}
+                                        </Text>
+                                    </li>
+                                ))}
+                        </ol>
+                    )}
+                </section>
+            )}
+
             {(!task.done || blockers.length > 0 || blocks.length > 0) && (
                 <section className="mv-field mv-dependencies">
                     <Text variant="subheader-1">Блокировки</Text>
@@ -2397,43 +2435,6 @@ function TaskDetails({
                 </section>
             )}
 
-            {!isNew && (
-                <section className="mv-field mv-details__comments">
-                    <Text variant="subheader-1">
-                        Комментарии{task.comments.length ? ` · ${task.comments.length}` : ''}
-                    </Text>
-                    <TextArea
-                        id="mv-task-comment"
-                        size="m"
-                        minRows={2}
-                        value={comment}
-                        onUpdate={setComment}
-                        placeholder="Заметка для себя. Ctrl+Enter, чтобы добавить"
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                                e.preventDefault();
-                                addComment();
-                            }
-                        }}
-                    />
-                    {task.comments.length > 0 && (
-                        <ol className="mv-comments">
-                            {[...task.comments]
-                                .sort((x, y) => y.at.localeCompare(x.at))
-                                .map((c) => (
-                                    <li key={c.id} className="mv-comment">
-                                        <Text variant="caption-2" color="secondary" className="mv-comment__at">
-                                            {fmtDateTime.format(new Date(c.at))}
-                                        </Text>
-                                        <Text variant="body-1" className="mv-comment__text">
-                                            {c.text}
-                                        </Text>
-                                    </li>
-                                ))}
-                        </ol>
-                    )}
-                </section>
-            )}
         </div>
     );
 }
