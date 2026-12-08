@@ -338,6 +338,7 @@ export function Gantt({
     const rs = monthStart(roadmap.from);
     const re = monthEnd(roadmap.to);
     const scroller = React.useRef<HTMLDivElement>(null);
+    const header = React.useRef<HTMLDivElement>(null);
     const bodyRef = React.useRef<HTMLDivElement>(null);
     const contextAnchor = React.useRef<HTMLDivElement>(null);
     const arrowMarkerId = React.useId();
@@ -802,68 +803,78 @@ export function Gantt({
                         </button>
                     </div>
                 </div>
-                <div className="mv-gantt" ref={scroller}>
-                    <div className="mv-gantt__inner" style={{width: `calc(var(--mv-gantt-label) + ${width}px)`}}>
-                <div className="mv-gantt__head">
-                    <div className="mv-gantt__label mv-gantt__label_head">
-                        <Text variant="caption-2" color="secondary">
-                            {epics.length ? 'Эпики и вехи' : 'Вехи'}
-                        </Text>
-                        {hasToday && width > room + 1 && (
-                            <Button view="flat-secondary" size="xs" className="mv-gantt__to-today" onClick={toToday}>
-                                К сегодня
-                            </Button>
-                        )}
-                    </div>
-                    <div className={`mv-gantt__scale${deadlines.length ? ' mv-gantt__scale_deadlines' : ''}`} style={{width}}>
-                        <div className="mv-gantt__years">
-                            {years.map((y) => (
-                                <span key={y.key} className="mv-gantt__year" style={{left: y.left, width: y.w}}>
-                                    <span className="mv-gantt__year-text">{y.label}</span>
-                                </span>
-                            ))}
-                        </div>
-                        <div className="mv-gantt__cells">
-                            {cells.map((c) => (
-                                <span key={c.key} className="mv-gantt__cell" style={{left: c.left, width: c.w}}>
-                                    {c.label}
-                                </span>
-                            ))}
-                        </div>
-                        {hasToday && (
-                            <span className="mv-gantt__today-pill" style={{left: x(today) + px / 2}}>
-                                сегодня
-                            </span>
-                        )}
-                        {deadlines.length > 0 && (
-                            <div className="mv-gantt__deadlines">
-                                {deadlines.map((d) => {
-                                    const day = Math.min(Math.max(toDay(d.date), rs), re);
-                                    const left = x(day) + px / 2;
-                                    const align = left < 90 ? 'start' : width - left < 90 ? 'end' : 'center';
-                                    const date = datesText({start: d.date, end: d.date});
-                                    return (
-                                        <button
-                                            key={d.id}
-                                            type="button"
-                                            className={`mv-gantt__deadline-label mv-gantt__deadline-label_${align}`}
-                                            style={{left}}
-                                            onClick={() => onOpenDeadline?.(d.id)}
-                                            disabled={!onOpenDeadline}
-                                            title={`${d.title || 'Дедлайн'} · ${date}`}
-                                        >
-                                            <Icon data={Flag} size={11} />
-                                            <span>{d.title || 'Дедлайн'}</span>
-                                            <span className="mv-gantt__deadline-date">{date}</span>
-                                        </button>
-                                    );
-                                })}
+                <div className="mv-gantt">
+                    <div className="mv-gantt__head-viewport" ref={header}>
+                        <div className="mv-gantt__inner" style={{width: `calc(var(--mv-gantt-label) + ${width}px)`}}>
+                            <div className="mv-gantt__head">
+                                <div className="mv-gantt__label mv-gantt__label_head">
+                                    <Text variant="caption-2" color="secondary">
+                                        {epics.length ? 'Эпики и вехи' : 'Вехи'}
+                                    </Text>
+                                    {hasToday && width > room + 1 && (
+                                        <Button view="flat-secondary" size="xs" className="mv-gantt__to-today" onClick={toToday}>
+                                            К сегодня
+                                        </Button>
+                                    )}
+                                </div>
+                                <div className={`mv-gantt__scale${deadlines.length ? ' mv-gantt__scale_deadlines' : ''}`} style={{width}}>
+                                    <div className="mv-gantt__years">
+                                        {years.map((y) => (
+                                            <span key={y.key} className="mv-gantt__year" style={{left: y.left, width: y.w}}>
+                                                <span className="mv-gantt__year-text">{y.label}</span>
+                                            </span>
+                                        ))}
+                                    </div>
+                                    <div className="mv-gantt__cells">
+                                        {cells.map((c) => (
+                                            <span key={c.key} className="mv-gantt__cell" style={{left: c.left, width: c.w}}>
+                                                {c.label}
+                                            </span>
+                                        ))}
+                                    </div>
+                                    {hasToday && (
+                                        <span className="mv-gantt__today-pill" style={{left: x(today) + px / 2}}>
+                                            сегодня
+                                        </span>
+                                    )}
+                                    {deadlines.length > 0 && (
+                                        <div className="mv-gantt__deadlines">
+                                            {deadlines.map((d) => {
+                                                const day = Math.min(Math.max(toDay(d.date), rs), re);
+                                                const left = x(day) + px / 2;
+                                                const align = left < 90 ? 'start' : width - left < 90 ? 'end' : 'center';
+                                                const date = datesText({start: d.date, end: d.date});
+                                                return (
+                                                    <button
+                                                        key={d.id}
+                                                        type="button"
+                                                        className={`mv-gantt__deadline-label mv-gantt__deadline-label_${align}`}
+                                                        style={{left}}
+                                                        onClick={() => onOpenDeadline?.(d.id)}
+                                                        disabled={!onOpenDeadline}
+                                                        title={`${d.title || 'Дедлайн'} · ${date}`}
+                                                    >
+                                                        <Icon data={Flag} size={11} />
+                                                        <span>{d.title || 'Дедлайн'}</span>
+                                                        <span className="mv-gantt__deadline-date">{date}</span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
-                        )}
+                        </div>
                     </div>
-                </div>
-
-                <div className="mv-gantt__body" ref={bodyRef}>
+                    <div
+                        className="mv-gantt__scroll"
+                        ref={scroller}
+                        onScroll={() => {
+                            if (header.current && scroller.current) header.current.scrollLeft = scroller.current.scrollLeft;
+                        }}
+                    >
+                        <div className="mv-gantt__inner" style={{width: `calc(var(--mv-gantt-label) + ${width}px)`}}>
+                            <div className="mv-gantt__body" ref={bodyRef}>
                     <div className="mv-gantt__grid" style={{left: 'var(--mv-gantt-label)', width}} aria-hidden="true">
                         {cells.map((c) => (
                             <span key={c.key} className="mv-gantt__line" style={{left: c.left}} />
@@ -955,7 +966,8 @@ export function Gantt({
                             </div>
                         </div>
                     )}
-                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
