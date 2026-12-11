@@ -95,8 +95,11 @@ export const SCALE_NAMES: Record<RoadmapScale, string> = {weeks: 'Недели',
 
 /** Сроки вехи для подписи: год показываем, только если веха выходит за текущий */
 export function datesText(m: Pick<Milestone, 'start' | 'end'>) {
-    const s = new Date(toDay(m.start) * DAY);
-    const e = new Date(toDay(m.end) * DAY);
+    const start = toDay(m.start);
+    const end = toDay(m.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return 'Некорректные даты';
+    const s = new Date(start * DAY);
+    const e = new Date(end * DAY);
     const y = new Date().getFullYear();
     const f = s.getUTCFullYear() === y && e.getUTCFullYear() === y ? fmtDay : fmtDayYear;
     return m.start === m.end ? f.format(s) : `${f.format(s)} – ${f.format(e)}`;
@@ -137,9 +140,15 @@ export const dependentsOf = (m: Milestone, all: Milestone[]) => all.filter((x) =
 /** В каких днях может лежать веха: после всех блокеров и до начала всех, кого она блокирует. */
 function limits(m: Milestone, all: Milestone[], rs: number, re: number) {
     let lo = rs;
-    for (const b of blockersOf(m, all)) lo = Math.max(lo, toDay(b.end) + 1);
+    for (const b of blockersOf(m, all)) {
+        const end = toDay(b.end);
+        if (Number.isFinite(end)) lo = Math.max(lo, end + 1);
+    }
     let hi = re;
-    for (const d of dependentsOf(m, all)) hi = Math.min(hi, toDay(d.start) - 1);
+    for (const d of dependentsOf(m, all)) {
+        const start = toDay(d.start);
+        if (Number.isFinite(start)) hi = Math.min(hi, start - 1);
+    }
     return {lo, hi};
 }
 
@@ -515,8 +524,14 @@ export function Gantt({
         e.stopPropagation();
         if (readOnly) return;
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        const start = toDay(m.start);
+        const end = toDay(m.end);
+        if (!Number.isFinite(start) || !Number.isFinite(end)) {
+            onOpen?.(m.id);
+            return;
+        }
         const {lo, hi} = limits(m, roadmap.milestones, rs, re);
-        drag.current = {id: m.id, mode, x0: e.clientX, start: toDay(m.start), end: toDay(m.end), lo, hi, moved: false};
+        drag.current = {id: m.id, mode, x0: e.clientX, start, end, lo, hi, moved: false};
     };
     const move = (e: React.PointerEvent) => {
         const d = drag.current;
@@ -558,14 +573,17 @@ export function Gantt({
 
     const renderMilestone = (m: Milestone) => {
         const p = preview && preview.id === m.id ? preview : null;
-        const s = p ? p.start : toDay(m.start);
-        const e = p ? p.end : toDay(m.end);
+        const start = p ? p.start : toDay(m.start);
+        const end = p ? p.end : toDay(m.end);
+        const valid = Number.isFinite(start) && Number.isFinite(end);
+        const s = valid ? start : rs;
+        const e = valid ? end : rs;
         // веха за пределами периода прижимается к краю
         const a = Math.min(Math.max(s, rs), re);
         const b = Math.max(Math.min(e, re), a);
         const left = x(a);
         const w = Math.max(8, (b - a + 1) * px);
-        const dates = datesText({start: fromDay(s), end: fromDay(e)});
+        const dates = valid ? datesText({start: fromDay(s), end: fromDay(e)}) : 'Некорректные даты';
         // сроки не влезают в короткую полосу: пишем их рядом, справа или, у края карты, слева
         const textW = dates.length * 6.6 + 24;
         const short = w < textW;
@@ -1972,8 +1990,12 @@ function MilestoneDetails({
         // блокер не пускает начало раньше себя, а заблокированные — конец позже их начала
         const d = k === 'start' ? Math.max(toDay(v), lo) : Math.min(toDay(v), hi);
         const next = {start: milestone.start, end: milestone.end, [k]: fromDay(d)};
+        // повреждённую вторую дату заменяем выбранной, чтобы веху можно было восстановить одной правкой
         // начало не позже конца: двигаем второй край следом
-        if (next.start > next.end) {
+        if (!Number.isFinite(toDay(next.start)) || !Number.isFinite(toDay(next.end))) {
+            if (k === 'start') next.end = next.start;
+            else next.start = next.end;
+        } else if (next.start > next.end) {
             if (k === 'start') next.end = next.start;
             else next.start = next.end;
         }

@@ -169,7 +169,7 @@ export function DateField({
                         <Button view="flat-secondary" size="s" disabled={!allowed(today)} onClick={() => choose(today)}>
                             Сегодня
                         </Button>
-                        {value && <span>{fmtValue.format(asDate(value)).replace(/\s*г\.$/, '')}</span>}
+                        {isDay(value) && <span>{fmtValue.format(asDate(value)).replace(/\s*г\.$/, '')}</span>}
                     </div>
                 </div>
             </Popup>
